@@ -1,0 +1,101 @@
+@import "tailwindcss";
+
+@theme {
+  --color-bg-canvas: #DCE5DC;
+  --color-card-primary: #E9EEE7;
+  --color-card-secondary: #D3DED4;
+  --color-sage: #A8BDB0;
+  --color-forest: #34483F;
+  --color-teal: #769F98;
+  --color-beige: #E9DDC7;
+  --color-terracotta: #C99B70;
+  --color-text-primary: #34443B;
+  --color-text-secondary: #78857B;
+  --color-risk-critical: #B85C52;
+  --font-sans: "Plus Jakarta Sans", "Inter", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+@layer base {
+  html,
+  body {
+    background-color: #DCE5DC;
+    color: #34443B;
+    font-family: var(--font-sans);
+  }
+}
+
+/* Soft neumorphic & sculpted organic surface utilities */
+.organic-shell {
+  background: linear-gradient(160deg, #EBF0E9 0%, #E3EAE1 100%);
+  border: 1px solid rgba(168, 189, 176, 0.45);
+  box-shadow:
+    0 28px 64px -24px rgba(52, 72, 63, 0.22),
+    0 8px 24px -10px rgba(52, 72, 63, 0.1),
+    inset 0 2px 2px rgba(255, 255, 255, 0.85);
+}
+
+.bento-card {
+  background: linear-gradient(155deg, #EFF3ED 0%, #E6ECE4 100%);
+  border: 1px solid rgba(168, 189, 176, 0.42);
+  box-shadow:
+    0 16px 36px -16px rgba(52, 72, 63, 0.16),
+    0 4px 12px -4px rgba(52, 72, 63, 0.08),
+    inset 0 1px 1px rgba(255, 255, 255, 0.9);
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
+              border-color 220ms ease,
+              box-shadow 220ms ease;
+}
+
+.bento-card:hover {
+  border-color: rgba(118, 159, 152, 0.65);
+  box-shadow:
+    0 20px 42px -16px rgba(52, 72, 63, 0.2),
+    0 6px 16px -6px rgba(52, 72, 63, 0.1),
+    inset 0 1px 1px rgba(255, 255, 255, 0.95);
+}
+
+.surface-recessed {
+  background: #D8E2D8;
+  border: 1px solid rgba(168, 189, 176, 0.48);
+  box-shadow:
+    inset 0 2px 5px rgba(52, 72, 63, 0.09),
+    0 1px 0 rgba(255, 255, 255, 0.65);
+}
+
+.surface-beige {
+  background: linear-gradient(155deg, #EFE5D3 0%, #E7DAC2 100%);
+  border: 1px solid rgba(201, 155, 112, 0.35);
+  box-shadow:
+    0 12px 28px -14px rgba(122, 92, 60, 0.16),
+    inset 0 1px 1px rgba(255, 255, 255, 0.78);
+}
+
+.bento-pill {
+  background: #DCE5DC;
+  border: 1px solid rgba(168, 189, 176, 0.5);
+  box-shadow: inset 0 1px 2px rgba(52, 72, 63, 0.07);
+}
+
+.organic-canvas-bg {
+  background-color: #DCE5DC;
+  background-image:
+    radial-gradient(circle at 12% 18%, rgba(233, 221, 199, 0.45), transparent 40%),
+    radial-gradient(circle at 88% 82%, rgba(168, 189, 176, 0.38), transparent 42%);
+}
+
+/* Custom subtle scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: #DCE5DC;
+}
+::-webkit-scrollbar-thumb {
+  background: #A8BDB0;
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #769F98;
+}
