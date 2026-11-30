@@ -96,9 +96,7 @@ export default function AdvisorPage() {
   const [fallbackNotice, setFallbackNotice] = useState('');
   const initialUiState = resolveAdvisorUiState({ hasWorkerEndpoint });
   const [activeMode, setActiveMode] = useState(initialUiState.mode);
-  const [diagnosticStatus, setDiagnosticStatus] = useState(
-    hasWorkerEndpoint ? 'Gemini Worker configured (ready)' : 'Missing Worker URL (local mode)'
-  );
+  const [diagnosticStatus, setDiagnosticStatus] = useState(initialUiState.diagnosticStatus);
   const [isThinking, setIsThinking] = useState(false);
   const bottomRef = useRef(null);
 
@@ -145,6 +143,9 @@ export default function AdvisorPage() {
     setIsThinking(false);
 
     if (!reply.ok) {
+      const errorUiState = resolveAdvisorUiState({ hasWorkerEndpoint, reply });
+      setActiveMode(errorUiState.mode);
+      setDiagnosticStatus(errorUiState.diagnosticStatus);
       setErrorMsg(reply.error || 'Unable to process your question.');
       return;
     }
@@ -155,14 +156,10 @@ export default function AdvisorPage() {
 
     const nextUiState = resolveAdvisorUiState({ hasWorkerEndpoint, reply });
     setActiveMode(nextUiState.mode);
+    setDiagnosticStatus(nextUiState.diagnosticStatus);
 
     if (reply.fallbackUsed) {
       setFallbackNotice(reply.fallbackMessage || 'Switched to local rule-based advisor.');
-      setDiagnosticStatus(`Local fallback activated (${reply.fallbackReason || 'WORKER_ERROR'})`);
-    } else if (reply.mode === 'gemini') {
-      setDiagnosticStatus(`Gemini connected (${reply.model || 'gemini-3.5-flash-lite'})`);
-    } else {
-      setDiagnosticStatus('Local rule-based mode (no Worker URL)');
     }
 
     const advisorMessage = {
@@ -182,10 +179,9 @@ export default function AdvisorPage() {
     setSessionContext({});
     setErrorMsg('');
     setFallbackNotice('');
-    setActiveMode(resolveAdvisorUiState({ hasWorkerEndpoint }).mode);
-    setDiagnosticStatus(
-      hasWorkerEndpoint ? 'Gemini Worker configured (ready)' : 'Missing Worker URL (local mode)'
-    );
+    const resetUiState = resolveAdvisorUiState({ hasWorkerEndpoint });
+    setActiveMode(resetUiState.mode);
+    setDiagnosticStatus(resetUiState.diagnosticStatus);
     try {
       localStorage.removeItem(CHAT_STORAGE_KEY);
     } catch {

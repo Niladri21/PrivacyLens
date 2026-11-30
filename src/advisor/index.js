@@ -20,7 +20,7 @@ export const ADVISOR_INFO = {
 };
 
 /**
- * Pure helper used by AdvisorPage and tests to resolve the active mode and badge.
+ * Pure helper used by AdvisorPage and tests to resolve the active mode, badge, and diagnostic status.
  */
 export function resolveAdvisorUiState({ hasWorkerEndpoint, reply = null }) {
   if (!reply) {
@@ -28,6 +28,9 @@ export function resolveAdvisorUiState({ hasWorkerEndpoint, reply = null }) {
     return {
       mode,
       badge: mode === 'gemini' ? ADVISOR_INFO.geminiBadge : ADVISOR_INFO.ruleBasedBadge,
+      diagnosticStatus: hasWorkerEndpoint
+        ? 'Gemini Worker configured (ready)'
+        : 'Missing Worker URL (local mode)',
     };
   }
 
@@ -35,19 +38,33 @@ export function resolveAdvisorUiState({ hasWorkerEndpoint, reply = null }) {
     return {
       mode: 'fallback',
       badge: ADVISOR_INFO.fallbackBadge,
+      diagnosticStatus: `Local fallback activated (${reply.fallbackReason || 'WORKER_ERROR'})`,
     };
   }
 
-  if (reply.mode === 'gemini') {
+  if (reply.ok && reply.mode === 'gemini') {
+    const modelLabel = reply.model || 'gemini-3.5-flash-lite';
     return {
       mode: 'gemini',
       badge: ADVISOR_INFO.geminiBadge,
+      diagnosticStatus: `Gemini connected (${modelLabel})`,
+    };
+  }
+
+  if (reply.ok === false) {
+    return {
+      mode: hasWorkerEndpoint ? 'gemini' : 'rule-based',
+      badge: hasWorkerEndpoint ? ADVISOR_INFO.geminiBadge : ADVISOR_INFO.ruleBasedBadge,
+      diagnosticStatus: hasWorkerEndpoint
+        ? 'Gemini request not completed (check input)'
+        : 'Missing Worker URL (local mode)',
     };
   }
 
   return {
     mode: 'rule-based',
     badge: ADVISOR_INFO.ruleBasedBadge,
+    diagnosticStatus: 'Missing Worker URL (local mode)',
   };
 }
 

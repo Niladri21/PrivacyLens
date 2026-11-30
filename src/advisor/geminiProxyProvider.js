@@ -82,7 +82,7 @@ export async function callGeminiWorker({
       };
     }
 
-    if (!response.ok || !data?.ok) {
+    if (!response.ok || data?.ok !== true || data?.mode !== 'gemini' || typeof data?.text !== 'string' || data.text.trim().length === 0) {
       return {
         ok: false,
         code: data?.code || 'WORKER_ERROR',
@@ -92,8 +92,8 @@ export async function callGeminiWorker({
 
     return {
       ok: true,
-      mode: 'gemini',
-      model: data.model || 'gemini-3.5-flash-lite',
+      mode: data.mode,
+      model: typeof data.model === 'string' && data.model.trim() ? data.model.trim() : 'gemini-3.5-flash-lite',
       text: data.text,
     };
   } catch (err) {

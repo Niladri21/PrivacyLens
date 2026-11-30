@@ -252,29 +252,77 @@ test('Gemini Worker network failure falls back automatically to local rule-based
   assert.ok(reply.text.length > 20);
 });
 
-test('Provider UI state resolves accurately across all three modes', () => {
-  // 1. Gemini active (configured endpoint, initial & post-reply)
+test('Provider UI state resolves accurately across all four diagnostic status states', async () => {
+  // 1. Before request: Worker URL configured -> configured (ready)
   const initialGemini = resolveAdvisorUiState({ hasWorkerEndpoint: true });
   assert.equal(initialGemini.mode, 'gemini');
   assert.equal(initialGemini.badge, ADVISOR_INFO.geminiBadge);
+  assert.equal(initialGemini.diagnosticStatus, 'Gemini Worker configured (ready)');
 
-  const activeGemini = resolveAdvisorUiState({
-    hasWorkerEndpoint: true,
-    reply: { ok: true, mode: 'gemini', fallbackUsed: false },
+  // 2. Successful Gemini response -> Gemini connected (<model>)
+  const mockSuccessFetch = async () =>
+    new Response(
+      JSON.stringify({
+        ok: true,
+        mode: 'gemini',
+        model: 'gemini-3.5-flash-lite',
+        text: 'Two-factor authentication blocks password-only account takeovers.',
+      }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } }
+    );
+
+  const geminiReply = await askPrivacyAdvisor('Explain 2FA', HIGH_ASSESSMENT, {
+    endpoint: 'https://worker.example/api/chat',
+    fetchImpl: mockSuccessFetch,
   });
-  assert.equal(activeGemini.mode, 'gemini');
-  assert.equal(activeGemini.badge, 'Gemini AI · Cloudflare Worker');
+  const connectedState = resolveAdvisorUiState({ hasWorkerEndpoint: true, reply: geminiReply });
+  assert.equal(connectedState.mode, 'gemini');
+  assert.equal(connectedState.badge, 'Gemini AI · Cloudflare Worker');
+  assert.equal(connectedState.diagnosticStatus, 'Gemini connected (gemini-3.5-flash-lite)');
 
-  // 2. Fallback active (configured endpoint failed)
+  // 3. Fallback active (configured endpoint failed or invalid mode in HTTP 200)
   const fallbackState = resolveAdvisorUiState({
     hasWorkerEndpoint: true,
     reply: { ok: true, mode: 'rule-based', fallbackUsed: true, fallbackReason: 'QUOTA_EXCEEDED' },
   });
   assert.equal(fallbackState.mode, 'fallback');
   assert.match(fallbackState.badge, /^Rule-Based Fallback/);
+  assert.equal(fallbackState.diagnosticStatus, 'Local fallback activated (QUOTA_EXCEEDED)');
 
-  // 3. No Worker endpoint configured
+  // 4. Worker URL missing -> Missing Worker URL (local mode)
   const localState = resolveAdvisorUiState({ hasWorkerEndpoint: false });
   assert.equal(localState.mode, 'rule-based');
   assert.match(localState.badge, /^Rule-Based Advisor/);
+  assert.equal(localState.diagnosticStatus, 'Missing Worker URL (local mode)');
+
+  // 5. Failed request (ok: false) never reports Gemini connected
+  const errorState = resolveAdvisorUiState({
+    hasWorkerEndpoint: true,
+    reply: { ok: false, error: 'Invalid input' },
+  });
+  assert.notEqual(errorState.diagnosticStatus, 'Gemini connected (gemini-3.5-flash-lite)');
+  assert.match(errorState.diagnosticStatus, /not completed/i);
+});
+
+test('HTTP 200 without mode "gemini" does not falsely claim Gemini connected', async () => {
+  const mockNonGeminiFetch = async () =>
+    new Response(
+      JSON.stringify({
+        ok: true,
+        mode: 'unknown-proxy',
+        text: 'Unexpected proxy payload',
+      }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } }
+    );
+
+  const reply = await askPrivacyAdvisor('How safe am I?', HIGH_ASSESSMENT, {
+    endpoint: 'https://worker.example/api/chat',
+    fetchImpl: mockNonGeminiFetch,
+  });
+
+  assert.equal(reply.ok, true);
+  assert.equal(reply.fallbackUsed, true);
+  const uiState = resolveAdvisorUiState({ hasWorkerEndpoint: true, reply });
+  assert.equal(uiState.mode, 'fallback');
+  assert.match(uiState.diagnosticStatus, /^Local fallback activated/);
 });
