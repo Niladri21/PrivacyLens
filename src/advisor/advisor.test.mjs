@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { analyzePrivacy } from '../engine/index.js';
-import { askPrivacyAdvisor } from './index.js';
+import { ADVISOR_INFO, askPrivacyAdvisor, resolveAdvisorUiState } from './index.js';
 
 const HIGH_ASSESSMENT = analyzePrivacy({
   pwd_reuse: 'unique_all',
@@ -250,4 +250,31 @@ test('Gemini Worker network failure falls back automatically to local rule-based
   assert.equal(reply.fallbackUsed, true);
   assert.equal(reply.fallbackReason, 'NETWORK_ERROR');
   assert.ok(reply.text.length > 20);
+});
+
+test('Provider UI state resolves accurately across all three modes', () => {
+  // 1. Gemini active (configured endpoint, initial & post-reply)
+  const initialGemini = resolveAdvisorUiState({ hasWorkerEndpoint: true });
+  assert.equal(initialGemini.mode, 'gemini');
+  assert.equal(initialGemini.badge, ADVISOR_INFO.geminiBadge);
+
+  const activeGemini = resolveAdvisorUiState({
+    hasWorkerEndpoint: true,
+    reply: { ok: true, mode: 'gemini', fallbackUsed: false },
+  });
+  assert.equal(activeGemini.mode, 'gemini');
+  assert.equal(activeGemini.badge, 'Gemini AI · Cloudflare Worker');
+
+  // 2. Fallback active (configured endpoint failed)
+  const fallbackState = resolveAdvisorUiState({
+    hasWorkerEndpoint: true,
+    reply: { ok: true, mode: 'rule-based', fallbackUsed: true, fallbackReason: 'QUOTA_EXCEEDED' },
+  });
+  assert.equal(fallbackState.mode, 'fallback');
+  assert.match(fallbackState.badge, /^Rule-Based Fallback/);
+
+  // 3. No Worker endpoint configured
+  const localState = resolveAdvisorUiState({ hasWorkerEndpoint: false });
+  assert.equal(localState.mode, 'rule-based');
+  assert.match(localState.badge, /^Rule-Based Advisor/);
 });

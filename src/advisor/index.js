@@ -3,7 +3,7 @@ import { callGeminiWorker } from './geminiProxyProvider.js';
 
 export function getConfiguredWorkerUrl() {
   try {
-    const url = import.meta.env?.VITE_ADVISOR_API_URL;
+    const url = import.meta.env.VITE_ADVISOR_API_URL;
     return typeof url === 'string' && url.trim().length > 0 ? url.trim() : '';
   } catch {
     return '';
@@ -20,6 +20,38 @@ export const ADVISOR_INFO = {
 };
 
 /**
+ * Pure helper used by AdvisorPage and tests to resolve the active mode and badge.
+ */
+export function resolveAdvisorUiState({ hasWorkerEndpoint, reply = null }) {
+  if (!reply) {
+    const mode = hasWorkerEndpoint ? 'gemini' : 'rule-based';
+    return {
+      mode,
+      badge: mode === 'gemini' ? ADVISOR_INFO.geminiBadge : ADVISOR_INFO.ruleBasedBadge,
+    };
+  }
+
+  if (reply.fallbackUsed) {
+    return {
+      mode: 'fallback',
+      badge: ADVISOR_INFO.fallbackBadge,
+    };
+  }
+
+  if (reply.mode === 'gemini') {
+    return {
+      mode: 'gemini',
+      badge: ADVISOR_INFO.geminiBadge,
+    };
+  }
+
+  return {
+    mode: 'rule-based',
+    badge: ADVISOR_INFO.ruleBasedBadge,
+  };
+}
+
+/**
  * Provider-agnostic entry point for PrivacyLens Advisor.
  * Uses the configured Cloudflare Worker Gemini proxy when available,
  * and automatically falls back to the local rule-based advisor on
@@ -28,9 +60,16 @@ export const ADVISOR_INFO = {
 export async function askPrivacyAdvisor(message, assessment = null, options = {}) {
   const endpoint = options.endpoint !== undefined ? options.endpoint : getConfiguredWorkerUrl();
   const requestedProvider = options.provider;
+  const hasEndpoint = Boolean(endpoint);
 
-  if (requestedProvider === 'rule-based' || !endpoint) {
-    if (requestedProvider && requestedProvider !== 'rule-based' && !endpoint) {
+  if (requestedProvider === 'rule-based' || !hasEndpoint) {
+    console.info('[PrivacyLens Advisor] Provider selected:', {
+      provider: 'rule-based',
+      workerUrlConfigured: hasEndpoint,
+      workerRequestAttempted: false,
+    });
+
+    if (requestedProvider && requestedProvider !== 'rule-based' && !hasEndpoint) {
       return {
         ok: false,
         error: `Provider "${requestedProvider}" is not configured.`,
@@ -44,6 +83,12 @@ export async function askPrivacyAdvisor(message, assessment = null, options = {}
     return generateRuleBasedReply(message, assessment, options);
   }
 
+  console.info('[PrivacyLens Advisor] Provider selected:', {
+    provider: 'gemini',
+    workerUrlConfigured: true,
+    workerRequestAttempted: true,
+  });
+
   const workerReply = await callGeminiWorker({
     endpoint,
     message,
@@ -53,6 +98,11 @@ export async function askPrivacyAdvisor(message, assessment = null, options = {}
   });
 
   if (workerReply.ok) {
+    console.info('[PrivacyLens Advisor] Gemini Worker succeeded:', {
+      model: workerReply.model,
+      fallbackActivated: false,
+    });
+
     return {
       ok: true,
       mode: 'gemini',
@@ -67,6 +117,9 @@ export async function askPrivacyAdvisor(message, assessment = null, options = {}
 
   // Do not fall back on invalid user input (400 validation error)
   if (workerReply.code === 'VALIDATION_ERROR') {
+    console.warn('[PrivacyLens Advisor] Worker rejected invalid input:', {
+      code: workerReply.code,
+    });
     return {
       ok: false,
       error: workerReply.error,
@@ -77,6 +130,11 @@ export async function askPrivacyAdvisor(message, assessment = null, options = {}
       mode: 'gemini',
     };
   }
+
+  console.warn('[PrivacyLens Advisor] Gemini Worker failed; activating local fallback:', {
+    reason: workerReply.code,
+    fallbackActivated: true,
+  });
 
   // Graceful fallback to rule-based local advisor on quota exceeded, 5xx, or network error
   const fallbackReply = generateRuleBasedReply(message, assessment, options);

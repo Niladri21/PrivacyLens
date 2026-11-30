@@ -11,7 +11,12 @@ import {
   Trash2,
 } from 'lucide-react';
 import BentoCard from '../components/BentoCard';
-import { ADVISOR_INFO, askPrivacyAdvisor, getConfiguredWorkerUrl } from '../advisor/index.js';
+import {
+  ADVISOR_INFO,
+  askPrivacyAdvisor,
+  getConfiguredWorkerUrl,
+  resolveAdvisorUiState,
+} from '../advisor/index.js';
 import { loadAssessmentState } from '../utils/assessmentStorage.js';
 
 const CHAT_STORAGE_KEY = 'privacylens_advisor_history_v1';
@@ -89,7 +94,11 @@ export default function AdvisorPage() {
   const [input, setInput] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
   const [fallbackNotice, setFallbackNotice] = useState('');
-  const [activeMode, setActiveMode] = useState(hasWorkerEndpoint ? 'gemini' : 'rule-based');
+  const initialUiState = resolveAdvisorUiState({ hasWorkerEndpoint });
+  const [activeMode, setActiveMode] = useState(initialUiState.mode);
+  const [diagnosticStatus, setDiagnosticStatus] = useState(
+    hasWorkerEndpoint ? 'Gemini Worker configured (ready)' : 'Missing Worker URL (local mode)'
+  );
   const [isThinking, setIsThinking] = useState(false);
   const bottomRef = useRef(null);
 
@@ -144,11 +153,16 @@ export default function AdvisorPage() {
       setSessionContext(reply.context);
     }
 
+    const nextUiState = resolveAdvisorUiState({ hasWorkerEndpoint, reply });
+    setActiveMode(nextUiState.mode);
+
     if (reply.fallbackUsed) {
-      setActiveMode('fallback');
       setFallbackNotice(reply.fallbackMessage || 'Switched to local rule-based advisor.');
+      setDiagnosticStatus(`Local fallback activated (${reply.fallbackReason || 'WORKER_ERROR'})`);
+    } else if (reply.mode === 'gemini') {
+      setDiagnosticStatus(`Gemini connected (${reply.model || 'gemini-3.5-flash-lite'})`);
     } else {
-      setActiveMode(reply.mode === 'gemini' ? 'gemini' : 'rule-based');
+      setDiagnosticStatus('Local rule-based mode (no Worker URL)');
     }
 
     const advisorMessage = {
@@ -168,7 +182,10 @@ export default function AdvisorPage() {
     setSessionContext({});
     setErrorMsg('');
     setFallbackNotice('');
-    setActiveMode(hasWorkerEndpoint ? 'gemini' : 'rule-based');
+    setActiveMode(resolveAdvisorUiState({ hasWorkerEndpoint }).mode);
+    setDiagnosticStatus(
+      hasWorkerEndpoint ? 'Gemini Worker configured (ready)' : 'Missing Worker URL (local mode)'
+    );
     try {
       localStorage.removeItem(CHAT_STORAGE_KEY);
     } catch {
@@ -417,6 +434,9 @@ export default function AdvisorPage() {
               ? 'Connected to your Cloudflare Worker Gemini proxy with automatic local rule-based fallback. Only sanitized score summaries are sent when you chat.'
               : 'Running locally with the rule-based knowledge base. Configure VITE_ADVISOR_API_URL to enable your Cloudflare Worker Gemini proxy.'}
           </p>
+          <div className="rounded-[12px] surface-recessed px-3 py-1.5 text-[11px] font-medium text-[#34443B]">
+            Status: {diagnosticStatus}
+          </div>
           <p className="text-[11px] font-semibold text-[#8E3F37] mt-1">
             Never share passwords, OTPs, PINs, or recovery codes in chat.
           </p>
