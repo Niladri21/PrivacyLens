@@ -1,0 +1,11 @@
+name = "privacylens-gemini-worker"
+main = "src/index.js"
+compatibility_date = "2026-01-01"
+
+[vars]
+GEMINI_MODEL = "gemini-3.5-flash-lite"
+
+# Keep GEMINI_API_KEY out of this file.
+# Set it in Cloudflare as a secret via:
+#   npx wrangler secret put GEMINI_API_KEY
+# For local development, copy .dev.vars.example to .dev.vars.

@@ -1,33 +1,92 @@
 import { generateRuleBasedReply } from './ruleBasedProvider.js';
+import { callGeminiWorker } from './geminiProxyProvider.js';
+
+export function getConfiguredWorkerUrl() {
+  try {
+    const url = import.meta.env?.VITE_ADVISOR_API_URL;
+    return typeof url === 'string' && url.trim().length > 0 ? url.trim() : '';
+  } catch {
+    return '';
+  }
+}
 
 export const ADVISOR_INFO = {
-  id: 'rule-based',
   name: 'PrivacyLens Companion',
-  badge: 'Rule-Based Advisor · Local Knowledge Base',
+  ruleBasedBadge: 'Rule-Based Advisor · Local Knowledge Base',
+  geminiBadge: 'Gemini AI · Cloudflare Worker',
+  fallbackBadge: 'Rule-Based Fallback · Local Knowledge Base',
   description:
-    'A calm, conversational local privacy companion powered by curated rules and your saved assessment. Not a generative AI model — all processing stays in your browser.',
-  isGenerativeAI: false,
+    'A calm, conversational digital privacy companion grounded in your saved PrivacyLens assessment.',
 };
 
 /**
  * Provider-agnostic entry point for PrivacyLens Advisor.
- * Supports lightweight session context (`options.context`) for natural follow-ups,
- * while remaining modular for a future backend/serverless LLM proxy.
+ * Uses the configured Cloudflare Worker Gemini proxy when available,
+ * and automatically falls back to the local rule-based advisor on
+ * quota limits, missing configuration, or network errors.
  */
 export async function askPrivacyAdvisor(message, assessment = null, options = {}) {
-  const provider = options.provider || 'rule-based';
+  const endpoint = options.endpoint !== undefined ? options.endpoint : getConfiguredWorkerUrl();
+  const requestedProvider = options.provider;
 
-  if (provider === 'rule-based') {
+  if (requestedProvider === 'rule-based' || !endpoint) {
+    if (requestedProvider && requestedProvider !== 'rule-based' && !endpoint) {
+      return {
+        ok: false,
+        error: `Provider "${requestedProvider}" is not configured.`,
+        text: '',
+        highlights: [],
+        followUps: [],
+        context: options.context || {},
+        mode: requestedProvider,
+      };
+    }
     return generateRuleBasedReply(message, assessment, options);
   }
 
+  const workerReply = await callGeminiWorker({
+    endpoint,
+    message,
+    history: options.history || [],
+    assessment,
+    fetchImpl: options.fetchImpl,
+  });
+
+  if (workerReply.ok) {
+    return {
+      ok: true,
+      mode: 'gemini',
+      model: workerReply.model,
+      text: workerReply.text,
+      highlights: [`Gemini (${workerReply.model})`],
+      followUps: ['What is my biggest risk?', 'Create my 7-day privacy plan', 'How can I improve my score?'],
+      context: options.context || {},
+      fallbackUsed: false,
+    };
+  }
+
+  // Do not fall back on invalid user input (400 validation error)
+  if (workerReply.code === 'VALIDATION_ERROR') {
+    return {
+      ok: false,
+      error: workerReply.error,
+      text: '',
+      highlights: [],
+      followUps: [],
+      context: options.context || {},
+      mode: 'gemini',
+    };
+  }
+
+  // Graceful fallback to rule-based local advisor on quota exceeded, 5xx, or network error
+  const fallbackReply = generateRuleBasedReply(message, assessment, options);
   return {
-    ok: false,
-    error: `Provider "${provider}" is not configured in this static GitHub Pages build.`,
-    text: '',
-    highlights: [],
-    followUps: [],
-    context: options.context || {},
-    mode: provider,
+    ...fallbackReply,
+    fallbackUsed: true,
+    fallbackReason: workerReply.code,
+    fallbackMessage:
+      workerReply.code === 'QUOTA_EXCEEDED'
+        ? 'Gemini API quota reached — switched to the local rule-based advisor so you can continue without interruption.'
+        : 'Gemini Worker is currently unreachable — switched to the local rule-based advisor.',
   };
 }

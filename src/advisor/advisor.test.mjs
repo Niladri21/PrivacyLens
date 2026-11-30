@@ -187,3 +187,67 @@ test('Safety guardrail refuses credentials and device scan requests', async () =
   assert.equal(scanReply.ok, true);
   assert.match(scanReply.text, /does not scan your device/i);
 });
+
+test('Gemini Worker proxy returns Gemini response when endpoint succeeds and sanitizes payload', async () => {
+  let sentBody = null;
+  const mockFetch = async (_url, init) => {
+    sentBody = JSON.parse(init.body);
+    return new Response(
+      JSON.stringify({
+        ok: true,
+        mode: 'gemini',
+        model: 'gemini-3.5-flash-lite',
+        text: 'Your 53/100 score shows room to improve Social Media Privacy.',
+      }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } }
+    );
+  };
+
+  const reply = await askPrivacyAdvisor('How safe am I?', MEDIUM_ASSESSMENT, {
+    endpoint: 'https://worker.example/api/chat',
+    fetchImpl: mockFetch,
+  });
+
+  assert.equal(reply.ok, true);
+  assert.equal(reply.mode, 'gemini');
+  assert.equal(reply.fallbackUsed, false);
+  assert.match(reply.text, /53\/100/);
+  assert.equal(sentBody.assessmentContext.score, MEDIUM_ASSESSMENT.score);
+  assert.equal(sentBody.assessmentContext.answers, undefined);
+});
+
+test('Gemini Worker 429 quota exceeded falls back automatically to local rule-based advisor', async () => {
+  const mockFetch = async () =>
+    new Response(
+      JSON.stringify({ ok: false, code: 'QUOTA_EXCEEDED', error: 'Quota reached' }),
+      { status: 429, headers: { 'Content-Type': 'application/json' } }
+    );
+
+  const reply = await askPrivacyAdvisor('How safe am I?', HIGH_ASSESSMENT, {
+    endpoint: 'https://worker.example/api/chat',
+    fetchImpl: mockFetch,
+  });
+
+  assert.equal(reply.ok, true);
+  assert.equal(reply.mode, 'rule-based');
+  assert.equal(reply.fallbackUsed, true);
+  assert.equal(reply.fallbackReason, 'QUOTA_EXCEEDED');
+  assert.match(reply.text, /100\/100/);
+});
+
+test('Gemini Worker network failure falls back automatically to local rule-based advisor', async () => {
+  const mockFetch = async () => {
+    throw new Error('Network unreachable');
+  };
+
+  const reply = await askPrivacyAdvisor('What is my biggest risk?', LOW_ASSESSMENT, {
+    endpoint: 'https://worker.example/api/chat',
+    fetchImpl: mockFetch,
+  });
+
+  assert.equal(reply.ok, true);
+  assert.equal(reply.mode, 'rule-based');
+  assert.equal(reply.fallbackUsed, true);
+  assert.equal(reply.fallbackReason, 'NETWORK_ERROR');
+  assert.ok(reply.text.length > 20);
+});

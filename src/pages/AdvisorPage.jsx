@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   AlertCircle,
+  AlertTriangle,
   ArrowRight,
   MessageSquareText,
   Send,
@@ -10,7 +11,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import BentoCard from '../components/BentoCard';
-import { ADVISOR_INFO, askPrivacyAdvisor } from '../advisor/index.js';
+import { ADVISOR_INFO, askPrivacyAdvisor, getConfiguredWorkerUrl } from '../advisor/index.js';
 import { loadAssessmentState } from '../utils/assessmentStorage.js';
 
 const CHAT_STORAGE_KEY = 'privacylens_advisor_history_v1';
@@ -35,7 +36,7 @@ function createWelcomeMessage(assessment) {
     return {
       id: 'welcome-assessed',
       role: 'advisor',
-      text: `Hi there — I'm your local PrivacyLens companion. I can see your latest ${assessment.score}/100 (${assessment.riskLevel}) assessment${
+      text: `Hi there — I'm your PrivacyLens companion. I can see your latest ${assessment.score}/100 (${assessment.riskLevel}) assessment${
         weakest ? `, with ${weakest.name} (${weakest.score}%) as your main area to strengthen` : ''
       }.\n\nAsk me anything in plain language, or pick a prompt below to get started.`,
       highlights: [`Score: ${assessment.score}/100`],
@@ -45,9 +46,13 @@ function createWelcomeMessage(assessment) {
   return {
     id: 'welcome-empty',
     role: 'advisor',
-    text: "Hi there — I'm your local PrivacyLens companion. You haven't taken the Privacy Audit yet, so I don't have personal results on file — but we can still talk through any digital privacy topic or build a foundational 7-day plan.",
-    highlights: ['Rule-based local companion'],
-    followUps: ['How do I improve my security?', 'Create my 7-day privacy plan', 'Why is app-based 2FA safer than SMS?'],
+    text: "Hi there — I'm your PrivacyLens companion. You haven't taken the Privacy Audit yet, so I don't have personal results on file — but we can still talk through any digital privacy topic or build a foundational 7-day plan.",
+    highlights: ['Ready for your questions'],
+    followUps: [
+      'How do I improve my security?',
+      'Create my 7-day privacy plan',
+      'Why is app-based 2FA safer than SMS?',
+    ],
   };
 }
 
@@ -76,12 +81,15 @@ export default function AdvisorPage() {
   const navigate = useNavigate();
   const assessment = loadAssessmentState().result;
   const weakestCategory = getWeakestCategory(assessment);
+  const hasWorkerEndpoint = Boolean(getConfiguredWorkerUrl());
 
   const initialChat = loadChatState(assessment);
   const [messages, setMessages] = useState(initialChat.messages);
   const [sessionContext, setSessionContext] = useState(initialChat.context);
   const [input, setInput] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
+  const [fallbackNotice, setFallbackNotice] = useState('');
+  const [activeMode, setActiveMode] = useState(hasWorkerEndpoint ? 'gemini' : 'rule-based');
   const [isThinking, setIsThinking] = useState(false);
   const bottomRef = useRef(null);
 
@@ -103,6 +111,7 @@ export default function AdvisorPage() {
   const handleSend = async (promptText) => {
     const textToSend = typeof promptText === 'string' ? promptText : input;
     setErrorMsg('');
+    setFallbackNotice('');
 
     if (!textToSend || !textToSend.trim()) {
       setErrorMsg('Please enter a question or click one of the suggestions.');
@@ -116,14 +125,13 @@ export default function AdvisorPage() {
     };
 
     if (typeof promptText !== 'string') setInput('');
-    setMessages((prev) => [...prev, userMessage]);
+    const priorHistory = messages;
+    setMessages([...messages, userMessage]);
     setIsThinking(true);
-
-    // Brief natural pause so the typing indicator feels responsive without lagging
-    await new Promise((resolve) => setTimeout(resolve, 220));
 
     const reply = await askPrivacyAdvisor(textToSend, assessment, {
       context: sessionContext,
+      history: priorHistory,
     });
     setIsThinking(false);
 
@@ -134,6 +142,13 @@ export default function AdvisorPage() {
 
     if (reply.context) {
       setSessionContext(reply.context);
+    }
+
+    if (reply.fallbackUsed) {
+      setActiveMode('fallback');
+      setFallbackNotice(reply.fallbackMessage || 'Switched to local rule-based advisor.');
+    } else {
+      setActiveMode(reply.mode === 'gemini' ? 'gemini' : 'rule-based');
     }
 
     const advisorMessage = {
@@ -152,6 +167,8 @@ export default function AdvisorPage() {
     setMessages(fresh);
     setSessionContext({});
     setErrorMsg('');
+    setFallbackNotice('');
+    setActiveMode(hasWorkerEndpoint ? 'gemini' : 'rule-based');
     try {
       localStorage.removeItem(CHAT_STORAGE_KEY);
     } catch {
@@ -164,6 +181,13 @@ export default function AdvisorPage() {
     !isThinking && lastMessage?.role === 'advisor' && lastMessage.followUps?.length > 0
       ? lastMessage.followUps
       : STARTER_PROMPTS;
+
+  const modeBadge =
+    activeMode === 'gemini'
+      ? ADVISOR_INFO.geminiBadge
+      : activeMode === 'fallback'
+        ? ADVISOR_INFO.fallbackBadge
+        : ADVISOR_INFO.ruleBasedBadge;
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 flex-1">
@@ -182,12 +206,10 @@ export default function AdvisorPage() {
                     {ADVISOR_INFO.name}
                   </h1>
                   <span className="px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-[#E9DDC7] text-[#5E4A35] border border-[#C99B70]/45">
-                    {ADVISOR_INFO.badge}
+                    {modeBadge}
                   </span>
                 </div>
-                <p className="text-xs text-[#78857B] mt-0.5">
-                  {ADVISOR_INFO.description}
-                </p>
+                <p className="text-xs text-[#78857B] mt-0.5">{ADVISOR_INFO.description}</p>
               </div>
             </div>
 
@@ -201,8 +223,16 @@ export default function AdvisorPage() {
             </button>
           </div>
 
+          {/* Fallback / Quota Notice */}
+          {fallbackNotice && (
+            <div className="mt-3 rounded-[14px] bg-[#E9DDC7] border border-[#C99B70]/50 px-3.5 py-2 flex items-center gap-2 text-xs text-[#5E4A35]">
+              <AlertTriangle className="w-4 h-4 shrink-0 text-[#C99B70]" />
+              <span>{fallbackNotice}</span>
+            </div>
+          )}
+
           {/* Messages Stream */}
-          <div className="flex-1 overflow-y-auto py-4 flex flex-col gap-3.5 max-h-[390px] pr-1">
+          <div className="flex-1 overflow-y-auto py-4 flex flex-col gap-3.5 max-h-[380px] pr-1">
             {messages.map((msg) => {
               const isUser = msg.role === 'user';
               return (
@@ -383,8 +413,9 @@ export default function AdvisorPage() {
         <BentoCard className="p-5 flex flex-col gap-2">
           <h2 className="text-sm font-bold text-[#34443B]">Transparency & Safety</h2>
           <p className="text-xs text-[#78857B] leading-relaxed">
-            PrivacyLens Companion uses deterministic local rules and a curated knowledge base — not
-            generative AI. Your assessment data stays inside your browser.
+            {hasWorkerEndpoint
+              ? 'Connected to your Cloudflare Worker Gemini proxy with automatic local rule-based fallback. Only sanitized score summaries are sent when you chat.'
+              : 'Running locally with the rule-based knowledge base. Configure VITE_ADVISOR_API_URL to enable your Cloudflare Worker Gemini proxy.'}
           </p>
           <p className="text-[11px] font-semibold text-[#8E3F37] mt-1">
             Never share passwords, OTPs, PINs, or recovery codes in chat.
