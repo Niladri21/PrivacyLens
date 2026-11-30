@@ -1,6 +1,16 @@
 import { generateRuleBasedReply } from './ruleBasedProvider.js';
 import { callGeminiWorker } from './geminiProxyProvider.js';
 
+function logAdvisorInfo(label, payload) {
+  try {
+    if (import.meta.env?.DEV) {
+      console.info(label, payload);
+    }
+  } catch {
+    // Ignore in non-Vite environments
+  }
+}
+
 export function getConfiguredWorkerUrl() {
   try {
     const url = import.meta.env.VITE_ADVISOR_API_URL;
@@ -80,7 +90,7 @@ export async function askPrivacyAdvisor(message, assessment = null, options = {}
   const hasEndpoint = Boolean(endpoint);
 
   if (requestedProvider === 'rule-based' || !hasEndpoint) {
-    console.info('[PrivacyLens Advisor] Provider selected:', {
+    logAdvisorInfo('[PrivacyLens Advisor] Provider selected:', {
       provider: 'rule-based',
       workerUrlConfigured: hasEndpoint,
       workerRequestAttempted: false,
@@ -100,7 +110,7 @@ export async function askPrivacyAdvisor(message, assessment = null, options = {}
     return generateRuleBasedReply(message, assessment, options);
   }
 
-  console.info('[PrivacyLens Advisor] Provider selected:', {
+  logAdvisorInfo('[PrivacyLens Advisor] Provider selected:', {
     provider: 'gemini',
     workerUrlConfigured: true,
     workerRequestAttempted: true,
@@ -115,7 +125,7 @@ export async function askPrivacyAdvisor(message, assessment = null, options = {}
   });
 
   if (workerReply.ok) {
-    console.info('[PrivacyLens Advisor] Gemini Worker succeeded:', {
+    logAdvisorInfo('[PrivacyLens Advisor] Gemini Worker succeeded:', {
       model: workerReply.model,
       fallbackActivated: false,
     });

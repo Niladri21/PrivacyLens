@@ -2,8 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { analyzePrivacy } from '../engine/index.js';
 import {
+  ADVISOR_HISTORY_STORAGE_KEY,
+  PREFERENCES_STORAGE_KEY,
   buildDashboardData,
+  clearAdvisorHistory,
   clearAssessmentState,
+  clearPreferences,
   loadAssessmentState,
   saveAssessmentRun,
 } from './assessmentStorage.js';
@@ -57,8 +61,24 @@ test('Storage & ViewModel: returns sample snapshot when empty, real data after s
   assert.equal(liveView.riskStatus.level, analysis.riskLevel);
   assert.equal(liveView.categories.length, 6);
 
-  // 3. Clearing assessment restores initial empty state
+  // 3. Clearing assessment restores initial empty state without touching unrelated keys
+  localStorage.setItem('unrelated_app_key', 'keep-me');
+  localStorage.setItem(ADVISOR_HISTORY_STORAGE_KEY, JSON.stringify({ messages: [{ id: '1', role: 'user', text: 'Hi' }] }));
+  localStorage.setItem(PREFERENCES_STORAGE_KEY, JSON.stringify({ sidebarExpanded: true }));
+
   clearAssessmentState();
   assert.equal(loadAssessmentState().result, null);
   assert.equal(buildDashboardData().isSample, true);
+  assert.ok(localStorage.getItem(ADVISOR_HISTORY_STORAGE_KEY));
+  assert.ok(localStorage.getItem(PREFERENCES_STORAGE_KEY));
+
+  // 4. Clearing advisor history & preferences removes only their specific keys
+  clearAdvisorHistory();
+  assert.equal(localStorage.getItem(ADVISOR_HISTORY_STORAGE_KEY), null);
+
+  clearPreferences();
+  assert.equal(localStorage.getItem(PREFERENCES_STORAGE_KEY), null);
+
+  // Unrelated browser storage remains intact
+  assert.equal(localStorage.getItem('unrelated_app_key'), 'keep-me');
 });

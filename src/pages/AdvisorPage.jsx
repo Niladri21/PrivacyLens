@@ -115,6 +115,19 @@ export default function AdvisorPage() {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages, sessionContext, isThinking]);
 
+  useEffect(() => {
+    const handleStorageChange = (event) => {
+      if (event.key === CHAT_STORAGE_KEY && event.newValue === null) {
+        setMessages([createWelcomeMessage(assessment)]);
+        setSessionContext({});
+        setErrorMsg('');
+        setFallbackNotice('');
+      }
+    };
+    window.addEventListener('storage', handleStorageChange);
+    return () => window.removeEventListener('storage', handleStorageChange);
+  }, [assessment]);
+
   const handleSend = async (promptText) => {
     const textToSend = typeof promptText === 'string' ? promptText : input;
     setErrorMsg('');

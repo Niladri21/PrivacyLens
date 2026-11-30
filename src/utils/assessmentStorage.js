@@ -79,6 +79,25 @@ export function clearAssessmentState() {
   }
 }
 
+export const ADVISOR_HISTORY_STORAGE_KEY = 'privacylens_advisor_history_v1';
+export const PREFERENCES_STORAGE_KEY = 'privacylens_preferences_v1';
+
+export function clearAdvisorHistory() {
+  try {
+    localStorage.removeItem(ADVISOR_HISTORY_STORAGE_KEY);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function clearPreferences() {
+  try {
+    localStorage.removeItem(PREFERENCES_STORAGE_KEY);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
 export function buildDashboardData() {
   const { result, history } = loadAssessmentState();
 
