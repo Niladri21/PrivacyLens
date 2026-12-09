@@ -1,4 +1,17 @@
+<div align="center">
+
+<img src="assets/repo-banner.svg" alt="PrivacyLens project banner" width="100%" />
+
+**A privacy-first self-assessment platform and conversational privacy companion.**
+
+[![Live Demo](https://img.shields.io/badge/Live_Demo-Open-C6FF55?style=for-the-badge&labelColor=171316)](https://niladri21.github.io/PrivacyLens/) [![Repository](https://img.shields.io/badge/Source-GitHub-8D294B?style=for-the-badge&logo=github&logoColor=white)](https://github.com/Niladri21/PrivacyLens)
+
+</div>
+
+---
+
 # PrivacyLens — Personal Privacy Command Center
+
 
 **Know what you share. Control what you expose.**
 
